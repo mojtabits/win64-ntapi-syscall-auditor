@@ -1,0 +1,43 @@
+name: MSVC C++20 + MASM x64 Build & Live NtAPI Self-Test
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-verify-win64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure MSVC x64 & ml64 Assembler
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Assemble x64 MASM PEB & Syscall Stub Module
+        shell: cmd
+        run: |
+          if not exist build mkdir build
+          ml64.exe /nologo /c /Fo"build\peb_walk.obj" src\peb_walk.asm
+
+      - name: Compile C++20 NtAPI Auditor & Link
+        shell: cmd
+        run: |
+          cl.exe /nologo /std:c++20 /O2 /W4 /WX /EHsc src\ntapi_auditor.cpp build\peb_walk.obj /Fe"build\NtSyscallAudit.exe"
+
+      - name: Execute Live Windows x64 NtAPI & PEB Self-Test
+        shell: cmd
+        run: |
+          build\NtSyscallAudit.exe --self-test
+          build\NtSyscallAudit.exe --self-test --json > build\live_win64_audit.json
+          type build\live_win64_audit.json
+
+      - name: Upload Compiled x64 Binary & Audit Telemetry
+        uses: actions/upload-artifact@v4
+        with:
+          name: NtSyscallAudit-win-x64
+          path: |
+            build/NtSyscallAudit.exe
+            build/live_win64_audit.json
